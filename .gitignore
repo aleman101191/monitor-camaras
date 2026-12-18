@@ -1,0 +1,11 @@
+# Secrets and local settings: never upload
+secretos/
+integraciones.json
+camaras.json
+camaras.json.respaldo
+# Chamber data
+datos/
+datos-simulador/
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,385 @@
+MONITOR DE CÁMARAS · versión 2.1
+=================================
+
+QUÉ HACE
+  Lee las cámaras de camaras.json cada 10 segundos y muestra temperatura, humedad, estado,
+  perfil, paso y alarmas en una página web. Cualquiera conectado a la misma red puede abrirla.
+  Guarda una línea por minuto en la carpeta "datos" (un CSV por día, se abre en Excel) y
+  anota cada cambio de estado en eventos.csv.
+
+  De la 2.0 (Jira, Teams y el respaldo solo funcionan después de --configurar):
+    Jira        De cada cámara: el WR abierto, el técnico, la fecha estimada de fin y la próxima
+                calibración.
+    Teams       Avisos al técnico del WR y al encargado cuando la cámara termina el perfil, se
+                para por una falla, se pausa, entra en alarma o se queda sin conexión.
+    Fila        Los técnicos piden cámara con su número de WR. Cuando termina una cámara que
+                les sirve, el monitor le avisa al siguiente.
+    Planeación  Qué tiene cada cámara, cuándo termina según Jira y quién sigue. Llega por Teams
+                los lunes.
+    Uso         Porcentaje de uso de cada cámara (7, 30 y 90 días) y cuánto tarda en enfriar o
+                calentar. Si empieza a tardar bastante más que antes, avisa al encargado.
+    Ajustes     Agregar o editar cámaras desde la página, con PIN.
+    Programas   La página muestra los programas guardados en la cámara. --programas los baja.
+    Limpieza    Borra los CSV diarios de más de 24 meses. Respaldo diario opcional a SharePoint.
+    Vigilante   Si una lectura o la página se traban, el monitor se reinicia solo. Si vuelve
+                después de un apagón, te avisa por Teams cuánto tiempo faltan datos.
+
+  Nuevo en la 2.1 (para mostrarlo; se decide después qué se queda):
+    Desviación  El monitor avisa si la temperatura o la humedad se salen de la tolerancia
+                (de fábrica ±2 °C y ±5 %HR, 10 min seguidos), o si nunca llegan al setpoint.
+                Prendida de fábrica. Solo avisa.
+    Reportes    Al terminar cada prueba se hace su reporte: página con gráficas, PDF y CSV.
+                Prendido de fábrica. Solo lee el historial.
+    Control     Cargar, arrancar, pausar, reanudar y parar perfiles que ya existen en la cámara,
+                desde la página. APAGADO DE FÁBRICA (sección 11).
+    Jira auto.  Comentario en el WR al arrancar y al terminar, y el EQPT a In Use.
+                EN SIMULACRO DE FÁBRICA: solo anota lo que haría (sección 12).
+
+
+QUÉ TRAE
+  monitor_camaras.py       el programa
+  controladores.py         cómo se lee cada controlador: TPS Smart 1.2, Watlow F4T, Thermotron, VersaTenn V
+  desviacion.py            alarma de desviación del monitor
+  reporte.py               reporte de cada prueba (HTML, PDF y CSV)
+  control.py               órdenes de perfil a la Smart 1.2 (apagado de fábrica)
+  jira_lectura.py          consultas a Jira (solo lectura)
+  jira_acciones.py         Jira automático (simulacro de fábrica)
+  avisos.py                avisos por Teams y respaldo
+  fila.py                  fila de espera
+  uso.py                   uso de las cámaras y tiempos de enfriar y calentar
+  programas_ftp.py         baja los programas de una Smart 1.2 por FTP (solo lectura)
+  simulador_smart12.py     una Smart 1.2 de mentira, para practicar; acepta las mismas órdenes
+  camaras.ejemplo.json     lista de ejemplo; se copia a camaras.json si no existe
+  camaras_simulador.json   lista para practicar con el simulador
+  web/                     la página
+
+  El zip NO trae camaras.json, integraciones.json, secretos/ ni datos/. Si lo descomprimes
+  encima de la versión anterior, tu lista de cámaras y tu historial se quedan como están.
+
+  Solo usa lo que ya trae Python 3. No hay que instalar nada.
+  Lo nuevo se probó con el simulador y con servidores de prueba de Jira, Teams y FTP, todavía
+  no con la cámara, Jira y Teams reales. Las lecturas de F4T, Thermotron y VersaTenn solo se
+  han probado con simuladores.
+
+
+1. ACTUALIZAR (desde la 1.0 o la 2.0)
+   a) Pasa monitor-camaras-2.1.zip a la carpeta de tu usuario en la Raspberry, con WinSCP.
+   b) Descomprímelo encima de lo que ya tienes:
+          cd ~
+          python3 -m zipfile -e monitor-camaras-2.1.zip .
+   c) Si vienes de la 1.0, saca el token de Jira (sección 3) y crea el flujo de Teams
+      (sección 4). Luego, vengas de donde vengas:
+          cd ~/monitor-camaras
+          python3 monitor_camaras.py --configurar
+      Enter deja lo que ya tenías. Las preguntas nuevas son el Jira automático (deja "s",
+      simulacro), el control de perfiles (sección 6; deja "n" si todavía no) y los reportes.
+      Contesta que sí al "Modo prueba" mientras revisas que los avisos salen bien.
+   d) Pon el archivo de servicio (trae el vigilante) y reinicia:
+          python3 monitor_camaras.py --servicio | sudo tee /etc/systemd/system/monitor-camaras.service
+          sudo systemctl daemon-reload
+          sudo systemctl restart monitor-camaras
+   e) Abre la página y entra a "Ajustes": ahí se ve qué quedó prendido.
+
+
+2. INSTALAR EN UNA RASPBERRY NUEVA
+   Pasa el zip a la carpeta de tu usuario y:
+       cd ~
+       python3 -m zipfile -e monitor-camaras-2.1.zip .
+       cd ~/monitor-camaras
+       python3 monitor_camaras.py --una-vez
+   La primera vez crea camaras.json a partir del ejemplo. Revisa que "ip", "unit_id" y "puerto"
+   sean los de la pantalla de la cámara:
+       nano camaras.json            (guarda con Ctrl + O y Enter, sal con Ctrl + X)
+   Luego configura y deja el servicio:
+       python3 monitor_camaras.py --configurar
+       python3 monitor_camaras.py --servicio | sudo tee /etc/systemd/system/monitor-camaras.service
+       sudo systemctl daemon-reload
+       sudo systemctl enable --now monitor-camaras
+
+
+3. JIRA: EL TOKEN (una vez al año)
+   El monitor consulta Jira con tu cuenta y solo ve lo que tú ves.
+   a) En tu laptop abre  https://id.atlassian.com/manage-profile/security/api-tokens
+   b) "Create API token with scopes". Nombre: Monitor de cámaras. Vencimiento: el más largo
+      que deje (un año).
+   c) App: Jira. Permisos (scopes): read:jira-work y read:jira-user. Solo esos dos: así el token
+      no puede cambiar nada en Jira aunque alguien lo copie.
+   d) Copia el token y pégalo cuando --configurar lo pida. No se ve al pegarlo; es normal.
+   Se guarda en secretos/jira_token.txt, que solo tu usuario puede leer.
+   Cuando venza, la página dirá "Jira no aceptó el token (401)". Saca otro y corre --configurar.
+   Pon un recordatorio en tu calendario para un año después.
+   Para el Jira automático real (sección 12) hace falta otro token, con write:jira-work.
+
+   La Raspberry necesita internet por su Wi-Fi para llegar a Jira y a Teams. Solo hace
+   conexiones de salida: nadie de afuera puede entrar a ella ni a las cámaras.
+
+
+4. TEAMS: EL FLUJO QUE ENTREGA LOS AVISOS (una vez)
+   Los avisos llegan como mensaje del Flow bot (Workflows) en el chat de cada persona.
+   a) En tu laptop abre  https://make.powerautomate.com
+   b) Crear > Flujo de nube instantáneo > Omitir  (en inglés: Create > Instant cloud flow > Skip).
+   c) Desencadenador: busca "When a Teams webhook request is received" (Microsoft Teams).
+      En "Who can trigger the flow?" elige "Anyone".
+   d) Nuevo paso: "Post card in a chat or channel" (Microsoft Teams), con:
+        Post as         Flow bot
+        Post in         Chat with Flow bot
+        Recipient       expresión:  triggerBody()?['destinatario']
+        Adaptive Card   expresión:  string(triggerBody()?['tarjeta'])
+      Las expresiones se escriben con el botón fx (Insertar expresión).
+   e) Nómbralo "Avisos del monitor de cámaras" y guárdalo.
+   f) Abre otra vez el desencadenador: ya trae la dirección (HTTP URL). Cópiala.
+   g) En la Raspberry corre --configurar y pégala en el paso 3. Te ofrece mandarte un mensaje de
+      prueba; debe llegarte en uno o dos minutos.
+   Esa dirección funciona como una llave: quien la tenga puede mandar mensajes del Flow bot.
+   Se guarda en secretos/teams_webhook.txt y la página nunca la muestra. No la pegues en chats
+   ni en correos. El flujo queda a tu nombre; si un día cambias de puesto, hay que pasarlo a
+   otra cuenta.
+
+
+5. RESPALDO DIARIO EN SHAREPOINT (opcional)
+   Cada noche a las 00:20 manda el CSV del día anterior y eventos.csv de cada cámara. Con el
+   mismo flujo se copia el PDF y el CSV de cada reporte de prueba.
+   a) Otro flujo de nube instantáneo, con el mismo desencadenador y "Anyone".
+   b) Nuevo paso: "Create file" (SharePoint), con:
+        Site Address    el sitio del laboratorio
+        Folder Path     la carpeta para los respaldos
+        File Name       expresión:  triggerBody()?['archivo']
+        File Content    expresión:  base64ToBinary(triggerBody()?['contenido_base64'])
+   c) Guárdalo, copia su dirección y pégala en el paso 5 de --configurar.
+   Los archivos llegan con nombres como EQPT-5394_2026-10-08.csv, EQPT-5394_eventos_2026-10-08.csv
+   y Reporte_EQPT-5394_2026-10-09_1148_85-85-TEST.pdf.
+
+
+6. CÓMO SE USA LA PÁGINA
+   Se abre en  http://camaras-pi.local:8080  desde el mismo Wi-Fi que la Raspberry.
+   Los botones de los avisos de Teams que abren el monitor también necesitan ese Wi-Fi.
+
+   Cámaras     Una tarjeta por cámara. Al darle clic: gráfica, control (si está prendido),
+               desviación, reportes, WR de Jira, uso, programas, archivos y diagnóstico.
+   Fila        a) Escribe tu WR (por ejemplo RM-104844) y dale "Buscar en Jira": el monitor trae
+                  el título, el correo del técnico y la fecha estimada de inicio.
+               b) Revisa el tipo de cámara (con o sin humedad), desde qué día la necesitas y, si
+                  quieres, una cámara en particular. Escribe tu nombre y dale "Agregar a la fila".
+               c) Cuando termina una cámara que te sirve, te llega un mensaje de Teams. Confirma
+                  con el encargado y márcalo con "Ya tiene cámara". Si ya no la necesitas,
+                  "Cancelar".
+               El orden se cambia con las flechas; lo decide el encargado.
+   Planeación  Qué tiene cada cámara, cuándo termina según Jira y quién sigue.
+   Ajustes     Qué está prendido, últimos avisos, mensaje de prueba y lista de cámaras.
+               Lo que cambia la lista pide el PIN.
+
+
+7. QUÉ AVISOS LLEGAN Y A QUIÉN
+   Al técnico de cada WR abierto ligado al EQPT en Jira (liga EQPT-Used; si el WR no tiene
+   técnico, al contacto) y al encargado:
+       terminó el perfil (con botones al reporte) · se paró por una falla · se pausó ·
+       alarma y fin de la alarma · desviación y su fin · 10 minutos sin conexión y su regreso ·
+       cada orden mandada desde la app (también a quien la mandó)
+   A quien sigue en la fila y al encargado:  se liberó una cámara para tu prueba
+   Al encargado:  calibración por vencer (a 30, 7 y 0 días, según Next Cal de Jira) ·
+                  tardó más de lo normal en enfriar o calentar
+   Al encargado y a ti:  plan de cámaras, los lunes a las 7:30
+   A ti:  aviso diario a las 7:00 de que el monitor funciona (si un día no llega, revisa la
+          Raspberry) · el monitor se reinició solo o volvió después de un apagón
+   En modo prueba todo lo anterior te llega solo a ti. Ajustes dice si está prendido.
+   Si la pausa o el arranque vinieron de la app, no se repite el aviso normal.
+
+   Para prender o apagar avisos, edita integraciones.json y, dentro de "teams", agrega por ejemplo:
+       "avisar": { "inicio": true, "pausa": false, "sin_conexion_minutos": 15 }
+   Claves: inicio, fin, pausa, reanuda, alarma, alarma_fin, sin_conexion_minutos, reconexion,
+   fila, calibracion, respuesta_lenta, plan_lunes ("07:30", o "" para apagarlo),
+   latido ("07:00", o ""), reinicio, desviacion, control, reporte.
+   Luego:  sudo systemctl restart monitor-camaras
+
+
+8. PROGRAMAS DE LA CÁMARA
+   La página de cada Smart 1.2 muestra el perfil seleccionado y los primeros 5 programas
+   guardados (se leen por Modbus). Para bajarlos completos por FTP:
+       python3 monitor_camaras.py --programas EQPT-5394
+   Solo entra, lista y baja: no sube, no borra y no renombra nada. Quedan en
+   datos/EQPT-5394/programas/. Con uno de ellos se puede calcular a qué hora termina la prueba.
+
+
+9. ALARMA DE DESVIACIÓN DEL MONITOR
+   Cómo decide, para temperatura y humedad por separado:
+     - Cuenta con la cámara corriendo un perfil o en modo manual. En pausa se congela.
+     - Si el setpoint se está moviendo (rampa o cambio de paso), espera a que la lectura llegue.
+     - Ya en la tolerancia, si se sale y sigue afuera los minutos configurados, avisa.
+     - Si con el setpoint quieto la lectura no llega en 120 min, también avisa: no alcanza
+       la condición.
+     - Cuando regresa (dos lecturas seguidas) o cambia el setpoint, avisa el fin.
+   Tolerancias, de la más general a la más particular:
+     - de fábrica: ±2 °C · ±5 %HR · 10 min seguidos · 120 min para llegar
+     - de la cámara: Ajustes > campos "Desviación" (o "desviacion" en camaras.json)
+     - de la prueba: en la página de la cámara, "Cambiar la tolerancia de esta prueba".
+       Se borra sola cuando termina la prueba.
+   No para la cámara ni le cambia nada. No sustituye las protecciones de la cámara. Si se prende
+   la alarma de desviación de la propia cámara (en su pantalla), el monitor también la avisa.
+
+
+10. REPORTES DE CADA PRUEBA
+   Al terminar un perfil (o pararse por una falla) se hace solo, con lo que ya guardó el monitor:
+     - página (.html) con resumen, gráficas, pasos, desviaciones, alarmas, pausas, huecos y eventos
+     - PDF con lo mismo (hecho por el monitor, no hay que instalar nada)
+     - CSV con los renglones de la prueba
+   Quedan en datos/EQPT-xxxx/reportes/, se ven en la página de la cámara, el aviso de fin de
+   Teams trae los botones, y si está el flujo de respaldo se copian a SharePoint.
+   En la página también se puede pedir el de la última prueba o el de un rango de horas.
+   Cada reporte dice de dónde salen los datos: si el procedimiento de la prueba pide el registro
+   del controlador, ese sigue siendo el que vale.
+   Para un botón "Carpeta de reportes" en los avisos, pon la dirección de la carpeta de
+   SharePoint en --configurar (sección 7).
+
+
+11. CONTROL DE PERFILES DESDE LA PÁGINA (apagado de fábrica)
+   Lo único que hace: cargar, arrancar, pausar, reanudar y parar perfiles que ya existen en la
+   cámara. Nunca cambia setpoints, programas, alarmas, límites, configuración, red ni la hora.
+   Solo TPS Smart 1.2. Solo escribe estos registros, y rechaza cualquier otro antes de mandar nada:
+       40170 escoger el perfil · 40001 bit 7 cargarlo · 40008 bits 2, 3, 5 y 4 arrancar, parar,
+       pausar y reanudar  (40198 y 40199 quedan permitidos para listas largas; hoy no se usan)
+   Para prenderlo hacen falta tres cosas:
+     a) En la Raspberry:  python3 monitor_camaras.py --configurar   → sección 6, contesta s
+     b) Quién puede usarlo, cada quien con su PIN:   python3 monitor_camaras.py --usuarios
+     c) En la página: Ajustes > la cámara > "Permitir control desde la app" > PIN > Guardar
+   Cómo se usa: en la página de la cámara, bloque "Control desde la app". Escoges la orden,
+   tu nombre, tu PIN y escribes el número de la cámara para confirmar. Para arrancar, además,
+   la lista de revisión (puerta cerrada, producto colocado, agua si lleva humedad, aviso a quien
+   esté cerca). Después de mandar la orden, el monitor vuelve a leer la cámara para confirmar
+   que obedeció; si no, lo dice y no lo vuelve a intentar.
+   Reglas que revisa solo: una orden a la vez y 5 s entre órdenes; no arranca con alarma
+   activa ni en modo manual; 5 PIN equivocados bloquean a esa persona 10 minutos.
+   Todo queda en datos/control.csv y cada orden avisa por Teams.
+   La pantalla y el paro de la cámara siempre tienen prioridad.
+   Antes de usarlo con una cámara real: pruébalo con el simulador (sección 13) y luego haz una
+   prueba con Álvaro junto a la EQPT-5394, sin prueba corriendo, empezando por "Cargar".
+   Para apagarlo: quita la casilla de la cámara en Ajustes, o contesta n en la sección 6.
+
+
+12. JIRA AUTOMÁTICO (simulacro de fábrica)
+   Al arrancar una prueba: un comentario en cada WR abierto ligado al EQPT y, si el EQPT está en
+   Available, pasarlo a In Use. Al terminar: un comentario con el resumen y el enlace al reporte.
+   Modos (en --configurar, sección 2):
+     s  simulacro  solo lo anota en datos/jira_acciones.csv y lo muestra en la página. Jira no cambia.
+     r  real       también lo escribe en Jira. Necesita un token con write:jira-work.
+     a  apagado
+   En la página de la cámara, "Ver qué escribiría en Jira" enseña los comentarios que haría.
+
+
+13. PRACTICAR CON EL SIMULADOR (y mostrar todo)
+   La práctica usa el puerto 8081 para no chocar con el servicio, guarda aparte en
+   "datos-simulador", no consulta Jira y todos sus avisos te llegan solo a ti.
+   Para probar el control, primero haz los pasos a) y b) de la sección 11. El simulador ya trae
+   la casilla prendida; la EQPT-5394 sigue sin control mientras su casilla esté apagada.
+   En una Terminal:
+       cd ~/monitor-camaras
+       python3 simulador_smart12.py --estado detenida --desviacion-en 150 --desviacion-dura 90
+   En otra:
+       cd ~/monitor-camaras
+       python3 monitor_camaras.py --config camaras_simulador.json
+   Abre  http://localhost:8081  (o http://camaras-pi.local:8081 desde tu laptop), entra a
+   SIM-5394 y arranca "DEMO 6 MIN" desde "Control desde la app". En 6 minutos verás la rampa,
+   la desviación a los 2 min y medio (aviso al minuto, porque la práctica usa 1 min), el fin
+   del perfil y su reporte.
+   Otros casos del simulador:  --estado pausa · --estado manual · --alarma · --alarma-en 60 ·
+   --termina-en 180 · --orden alta-primero · --solo-lectura (rechaza las órdenes) ·
+   --escala-tiempo 0.25 (perfiles cuatro veces más cortos)
+   Ciérralos con Ctrl + C.
+
+
+14. AGREGAR OTRA CÁMARA
+   Desde la página: Ajustes > Agregar cámara > llena los datos > PIN > "Guardar y reiniciar el
+   monitor". El monitor guarda una copia de la lista anterior en camaras.json.respaldo.
+   También se puede a mano en camaras.json, y luego  sudo systemctl restart monitor-camaras.
+   Ejemplo de bloque:
+       { "eqpt": "EQPT-5395", "nombre": "Tenney Jr.", "tipo": "f4t", "ip": "192.168.0.50", "humedad": false }
+
+   Campos
+     eqpt             clave de Jira; solo letras, números y guiones
+     nombre           lo que se lee debajo de la clave en la página
+     ubicacion        opcional
+     tipo             smart12, f4t, thermotron o versatenn
+     ip               IP del controlador
+     puerto           opcional; de fábrica 502 (smart12 y f4t), 8888 (thermotron) o 5000 (versatenn)
+     unit_id          solo smart12 y f4t; de fábrica 1
+     orden_palabras   solo smart12 y f4t: "auto", "baja-primero" o "alta-primero"
+     tiempo_30059     solo smart12: "por confirmar", "programado" o "transcurrido"
+     humedad          false si la cámara no tiene humedad (también decide qué pedidos de la fila le tocan)
+     activa           false para dejarla en la lista sin leerla
+     control          true para permitir órdenes de perfil desde la página (solo smart12)
+     desviacion       opcional, por ejemplo {"temp": 1.5, "hum": 3, "minutos": 5, "llegar": 90}
+
+   Ojo: las Smart 1.2 que traen MachinePulse podrían venir todas con la misma IP (10.10.1.1).
+   Dos cámaras con la misma IP no se pueden leer desde una sola Raspberry. Eso se resuelve
+   cuando conectemos la segunda.
+
+
+15. SI ALGO FALLA
+   Ver los mensajes del monitor (Ctrl + C para salir):   sudo journalctl -u monitor-camaras -f
+   "No se pudo llegar a Jira"
+       La Raspberry no tiene internet por el Wi-Fi. Pruébalo con:
+           curl -sI https://chamberlaingroup.atlassian.net | head -1
+   "Jira no aceptó el token (401)"
+       Token mal copiado o vencido. Saca otro (sección 3) y corre --configurar.
+   "El token no tiene permiso (403)"
+       Al token le faltan read:jira-work o read:jira-user.
+   "Jira no dejó escribir"  (Jira automático real)
+       El token no tiene write:jira-work. Regresa a simulacro o pon un token con ese permiso.
+   No llegan los avisos de Teams
+       En Ajustes > Últimos avisos dice qué pasó. En make.powerautomate.com > Mis flujos >
+       el flujo > historial de ejecuciones se ve el error del lado de Teams.
+       Si "Anyone" no aparece o no te deja guardarlo, la política de la empresa lo bloquea:
+       hay que pedirlo a TI.
+   Los avisos le llegan al encargado pero no al técnico
+       En Jira el WR no está ligado al EQPT con "EQPT-Used", no tiene técnico ni contacto,
+       o Jira no muestra su correo.
+   El bloque de control dice "Apagado"
+       Dice cuál de las tres cosas de la sección 11 falta.
+   "La cámara no confirmó ..."  (control)
+       La cámara no hizo lo que se le pidió en el tiempo de espera. No se reintentó. Revisa su
+       pantalla. En la Smart 1.2 real esto se confirma con la primera prueba supervisada.
+   "La cámara rechazó la escritura ... excepción Modbus"
+       La cámara no acepta órdenes por Modbus (o las tiene bloqueadas). Hay que verlo con TPS.
+   "PIN equivocado" o "Demasiados intentos"
+       Después de 5 intentos fallidos hay que esperar 10 minutos. El PIN de ajustes se cambia
+       con --configurar; el de cada usuario, con --usuarios.
+   "El puerto 8080 ya está ocupado"
+       Ya hay un monitor corriendo, quizá como servicio. Ciérralo o usa --puerto 8081.
+   La tarjeta dice "Sin conexión"
+       El mensaje dice qué pasó. Revisa cable, IP, puerto y Unit ID.
+   La laptop no abre la página
+       Debe estar en el mismo Wi-Fi que la Raspberry, no en la red de la empresa.
+       Usa la dirección que muestra el monitor al arrancar.
+   Valores absurdos
+       Cambia "orden_palabras" a "baja-primero" o "alta-primero" y reinicia.
+   camaras.json tiene un error
+       El monitor dice la línea. Casi siempre falta o sobra una coma, o falta una comilla.
+
+
+16. ARCHIVOS QUE CREA
+   camaras.json                 la lista de cámaras (y camaras.json.respaldo, la anterior)
+   integraciones.json           Jira, Teams, PIN, respaldo, control y usuarios; solo tu usuario puede leerlo
+   secretos/                    tokens de Jira y direcciones de los flujos; solo tu usuario
+   datos/EQPT-xxxx/             AAAA-MM-DD.csv (un renglón por minuto), eventos.csv,
+                                respuestas.csv (enfriar y calentar), desviaciones.csv,
+                                tolerancia_prueba.json, programas/, reportes/
+   datos/fila.json              la fila de espera
+   datos/avisos.csv             cada aviso mandado, con su resultado
+   datos/control.csv            cada orden pedida desde la página: quién, qué, desde dónde y resultado
+   datos/jira_acciones.csv      lo que hizo (o haría, en simulacro) el Jira automático
+   datos/monitor_estado.json    lo usa el vigilante para saber si hubo un apagón
+
+
+SEGURIDAD
+   - Las lecturas usan solo las funciones Modbus 3 y 4 (controladores.py).
+   - Las órdenes de perfil (control.py) están apagadas de fábrica y necesitan: prenderlas en la
+     Raspberry, prenderlas en esa cámara, un usuario con su PIN, escribir el número de la cámara
+     y, para arrancar, la lista de revisión. Solo escriben los registros de la sección 11.
+   - Jira: las consultas son de solo lectura; el Jira automático está en simulacro de fábrica.
+   - Teams: solo manda mensajes, a través de tu flujo.
+   - Desde la página, sin PIN, solo se cambia la fila, la tolerancia de una prueba y se piden
+     reportes. La lista de cámaras pide el PIN de ajustes; las órdenes, el PIN de cada usuario.
+   - Tokens, direcciones de los flujos y PIN (guardados como huella, no como texto) están en
+     secretos/ e integraciones.json. La página nunca los muestra.
+   - La Raspberry solo sale a internet (Jira, Teams, SharePoint). No abras puertos hacia ella.
+   - Cualquiera en la misma red puede ver la página. Para que solo se vea desde la Raspberry:
+         python3 monitor_camaras.py --solo-esta-pc

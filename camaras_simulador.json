@@ -1,0 +1,31 @@
+{
+  "titulo": "Simulator practice",
+  "puerto_web": 8081,
+  "leer_cada_segundos": 5,
+  "guardar_cada_segundos": 15,
+  "carpeta_datos": "datos-simulador",
+  "jira": false,
+  "avisos": "responsable",
+  "camaras": [
+    {
+      "eqpt": "EQPT-5394",
+      "nombre": "Smart 1.2 simulator",
+      "ubicacion": "Residential",
+      "tipo": "smart12",
+      "ip": "127.0.0.1",
+      "puerto": 1502,
+      "unit_id": 1,
+      "orden_palabras": "auto",
+      "tiempo_30059": "programado",
+      "humedad": true,
+      "activa": true,
+      "control": true,
+      "desviacion": {
+        "temp": 2.0,
+        "hum": 5.0,
+        "minutos": 1,
+        "llegar": 120
+      }
+    }
+  ]
+}

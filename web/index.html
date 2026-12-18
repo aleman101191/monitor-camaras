@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Chamber monitor</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="barra">
+  <div class="barra-in">
+    <div class="marca-grupo">
+      <a href="#" class="logo-marca" id="logoLink" aria-label="All chambers" hidden><img src="/logo" alt="The Chamberlain Group" id="logo"></a>
+      <div class="marca">
+        <span class="eyebrow" id="titulo">Test lab</span>
+        <h1><a href="#" class="inicio">Temperature chambers</a></h1>
+      </div>
+    </div>
+    <nav class="menu" aria-label="Sections">
+      <a href="#" data-ruta="">Chambers</a>
+      <a href="#fila" data-ruta="fila">Queue <span class="cuenta" id="cuentaFila" hidden></span></a>
+      <a href="#planeacion" data-ruta="planeacion">Plan</a>
+      <a href="#ajustes" data-ruta="ajustes">Settings</a>
+    </nav>
+    <div class="pulso" id="pulso" role="status" aria-live="polite">
+      <span class="punto" aria-hidden="true"></span><span id="pulsoTexto">Connecting to the monitor…</span>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="vista">
+  <p class="vacio">Loading…</p>
+</main>
+<footer class="pie wrap">
+  <p><span id="modo">Chambers are read only: this monitor does not change anything on them.</span> <span id="version"></span></p>
+</footer>
+<noscript><p class="wrap vacio">This page needs JavaScript to show the data.</p></noscript>
+<script src="/app.js"></script>
+</body>
+</html>

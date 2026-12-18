@@ -1,0 +1,22 @@
+{
+  "titulo": "Test Lab · Nogales",
+  "puerto_web": 8080,
+  "leer_cada_segundos": 10,
+  "guardar_cada_segundos": 60,
+  "carpeta_datos": "datos",
+  "camaras": [
+    {
+      "eqpt": "EQPT-5394",
+      "nombre": "Tenney C-EVO 10.5 ft³",
+      "ubicacion": "Nogales",
+      "tipo": "smart12",
+      "ip": "10.10.1.1",
+      "puerto": 502,
+      "unit_id": 1,
+      "orden_palabras": "auto",
+      "tiempo_30059": "por confirmar",
+      "humedad": true,
+      "activa": true
+    }
+  ]
+}
